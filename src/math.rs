@@ -727,6 +727,30 @@ impl<From, To> Rotation<From, To> {
         }
     }
 
+    /// A rotation from a quaternion `(w, [i, j, k])`, scalar first, or `None`
+    /// when the quaternion is zero or not finite and so names no rotation.
+    ///
+    /// The safe counterpart of [`from_quaternion`](Self::from_quaternion). That
+    /// constructor states two preconditions: the quaternion is non-zero, and it
+    /// rotates `From` into `To`. The first is a value, checked and reported
+    /// here. The second is the frame assertion the `From` and `To` type
+    /// parameters already carry for the safe
+    /// [`from_rotation_vector`](Self::from_rotation_vector), and every
+    /// composition and transform downstream still checks those frames, so a
+    /// bare quaternion warrants no `unsafe`. Non-unit quaternions are
+    /// normalised.
+    #[doc(alias = "try_from_versor")]
+    #[must_use]
+    pub fn try_from_quaternion(w: f64, i: f64, j: f64, k: f64) -> Option<Self> {
+        let q = nalgebra::Quaternion::new(w, i, j, k);
+        let norm = q.norm();
+        (norm.is_finite() && norm > 0.0).then(|| Self {
+            inner: UnitQuaternion::new_normalize(q).inverse(),
+            from: PhantomData::<From>,
+            to: PhantomData::<To>,
+        })
+    }
+
     /// Returns the components of the [unit quaternion] that rotates from `From` to `To` as
     /// `(w, [i, j, k])` where `w` is the scalar/real part and `[i, j, k]` is the vector / imaginary
     /// part.
