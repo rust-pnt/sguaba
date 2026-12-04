@@ -318,6 +318,33 @@ where
 }
 
 impl<From, To> Rotation<From, To> {
+    /// A rotation from a rotation vector: an axis scaled by its angle in
+    /// radians. The vector is the rotation that carries `To` into `From`, the
+    /// same sense as [`Rotation::to_rotation_vector`], which inverts this.
+    ///
+    /// The exponential map, so a vector of any magnitude is a valid rotation; a
+    /// zero vector is the identity.
+    #[must_use]
+    pub fn from_rotation_vector(axis_angle: [f64; 3]) -> Self {
+        Self {
+            inner: UnitQuaternion::from_scaled_axis(nalgebra::Vector3::new(
+                axis_angle[0],
+                axis_angle[1],
+                axis_angle[2],
+            )),
+            from: PhantomData,
+            to: PhantomData,
+        }
+    }
+
+    /// The rotation as a rotation vector: an axis scaled by its angle in
+    /// radians, in `(-π, π]`. The inverse of [`Rotation::from_rotation_vector`].
+    #[must_use]
+    pub fn to_rotation_vector(&self) -> [f64; 3] {
+        let v = self.inner.scaled_axis();
+        [v.x, v.y, v.z]
+    }
+
     /// Constructs a rotation between two [`CoordinateSystem`]s using ([intrinsic]) yaw, pitch, and
     /// roll [Tait-Bryan angles][tb].
     ///

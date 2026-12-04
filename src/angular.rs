@@ -8,11 +8,12 @@
 //! Coriolis terms of a rotating frame.
 
 use core::marker::PhantomData;
-use core::ops::{Add, Neg, Sub};
+use core::ops::{Add, Mul, Neg, Sub};
 
 use typenum::{Integer, P1};
 
 use crate::Vector3;
+use crate::math::Rotation;
 use crate::vectors::{LengthBasedComponents, Vector};
 
 /// A rotation rate in the coordinate system `In`, radians per second, in `In`'s
@@ -98,6 +99,22 @@ impl<In> Neg for AngularVelocity<In> {
     }
 }
 
+// An angular velocity rotates between frames exactly as a spatial vector does:
+// the rotation part only, mirroring `Rotation`'s `Vector` multiplications.
+impl<From, To> Mul<AngularVelocity<To>> for Rotation<From, To> {
+    type Output = AngularVelocity<From>;
+    fn mul(self, rhs: AngularVelocity<To>) -> Self::Output {
+        AngularVelocity::from_nalgebra_vector(self.inner.transform_vector(&rhs.inner))
+    }
+}
+
+impl<From, To> Mul<Rotation<From, To>> for AngularVelocity<From> {
+    type Output = AngularVelocity<To>;
+    fn mul(self, rhs: Rotation<From, To>) -> Self::Output {
+        AngularVelocity::from_nalgebra_vector(rhs.inner.inverse_transform_vector(&self.inner))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +140,24 @@ mod tests {
         assert!((n - 0.0).abs() < 1e-12, "north {n}");
         assert!((e - 2.0).abs() < 1e-12, "east {e}");
         assert!((d - 0.0).abs() < 1e-12, "down {d}");
+    }
+
+    #[test]
+    fn a_rotation_vector_round_trips() {
+        use crate::math::Rotation;
+        let v = [0.1, -0.2, 0.3];
+        let back = Rotation::<Ecef, Ecef>::from_rotation_vector(v).to_rotation_vector();
+        for k in 0..3 {
+            assert!((back[k] - v[k]).abs() < 1e-12, "{back:?}");
+        }
+    }
+
+    #[test]
+    fn identity_carries_an_angular_velocity_unchanged() {
+        use crate::math::Rotation;
+        let w = AngularVelocity::<Ecef>::from_radians_per_second([1.0, 2.0, 3.0]);
+        let out = Rotation::<Ecef, Ecef>::from_rotation_vector([0.0; 3]) * w;
+        assert_eq!(out.to_radians_per_second(), [1.0, 2.0, 3.0]);
     }
 
     #[test]
