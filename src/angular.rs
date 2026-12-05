@@ -8,19 +8,33 @@
 //! Coriolis terms of a rotating frame.
 
 use core::marker::PhantomData;
-use core::ops::{Add, Mul, Neg, Sub};
+use core::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 
 use typenum::{Integer, P1};
+use uom::si::angular_velocity::radian_per_second;
+use uom::si::f64::AngularVelocity as Rate;
+
+#[cfg(any(test, feature = "approx"))]
+use approx::{AbsDiffEq, RelativeEq};
+#[cfg(feature = "serde")]
+use serde::{Deserialize, Serialize};
 
 use crate::Vector3;
 use crate::math::Rotation;
 use crate::vectors::{LengthBasedComponents, Vector};
 
-/// A rotation rate in the coordinate system `In`, radians per second, in `In`'s
-/// convention axis order.
+/// A rotation rate resolved in the coordinate system `In`, radians per second,
+/// in `In`'s convention axis order.
+///
+/// The type parameter tracks the frame the rate is **resolved in**, not what is
+/// rotating or what it rotates relative to. `ω_ib` and `ω_nb` both resolved in
+/// body axes have the same type; keeping them apart is the caller's bookkeeping.
 #[derive(Debug)]
+#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct AngularVelocity<In> {
     pub(crate) inner: Vector3,
+    // Skipped so serde does not require `In: Serialize`; the frame is in the type, not the data.
+    #[cfg_attr(feature = "serde", serde(skip))]
     system: PhantomData<In>,
 }
 
@@ -58,22 +72,34 @@ impl<In> AngularVelocity<In> {
         [self.inner.x, self.inner.y, self.inner.z]
     }
 
-    /// Scaled by a real factor.
+    /// The magnitude of the rotation rate.
     #[must_use]
-    pub fn scale(&self, factor: f64) -> Self {
-        Self::from_nalgebra_vector(self.inner * factor)
+    pub fn magnitude(&self) -> Rate {
+        Rate::new::<radian_per_second>(self.inner.norm())
     }
 
     /// The cross product with a spatial vector in the same frame, reducing the
     /// time dimension by one: `ω × r` is a velocity, `ω × v` an acceleration.
+    ///
+    /// The input time dimension is bounded to the length family (position,
+    /// velocity), so the output stays within it; an acceleration input, whose
+    /// product would be a jerk, does not compile.
     #[must_use]
     pub fn cross<Time>(&self, rhs: &Vector<In, Time>) -> Vector<In, <Time as Sub<P1>>::Output>
     where
         Time: Integer + Sub<P1>,
+        Vector<In, Time>: LengthBasedComponents<In, Time>,
         <Time as Sub<P1>>::Output: Integer,
         Vector<In, <Time as Sub<P1>>::Output>: LengthBasedComponents<In, <Time as Sub<P1>>::Output>,
     {
         Vector::from_nalgebra_vector(self.inner.cross(&rhs.inner))
+    }
+}
+
+impl<In> Default for AngularVelocity<In> {
+    /// A zero rotation rate.
+    fn default() -> Self {
+        Self::from_nalgebra_vector(Vector3::zeros())
     }
 }
 
@@ -95,6 +121,61 @@ impl<In> Neg for AngularVelocity<In> {
     type Output = Self;
     fn neg(self) -> Self {
         Self::from_nalgebra_vector(-self.inner)
+    }
+}
+
+impl<In> AddAssign for AngularVelocity<In> {
+    fn add_assign(&mut self, rhs: Self) {
+        self.inner += rhs.inner;
+    }
+}
+
+impl<In> SubAssign for AngularVelocity<In> {
+    fn sub_assign(&mut self, rhs: Self) {
+        self.inner -= rhs.inner;
+    }
+}
+
+impl<In> Mul<f64> for AngularVelocity<In> {
+    type Output = Self;
+    fn mul(self, rhs: f64) -> Self {
+        Self::from_nalgebra_vector(self.inner * rhs)
+    }
+}
+
+impl<In> Div<f64> for AngularVelocity<In> {
+    type Output = Self;
+    fn div(self, rhs: f64) -> Self {
+        Self::from_nalgebra_vector(self.inner / rhs)
+    }
+}
+
+#[cfg(any(test, feature = "approx"))]
+impl<In> AbsDiffEq<Self> for AngularVelocity<In> {
+    type Epsilon = <f64 as AbsDiffEq>::Epsilon;
+
+    fn default_epsilon() -> Self::Epsilon {
+        f64::default_epsilon()
+    }
+
+    fn abs_diff_eq(&self, other: &Self, epsilon: Self::Epsilon) -> bool {
+        self.inner.abs_diff_eq(&other.inner, epsilon)
+    }
+}
+
+#[cfg(any(test, feature = "approx"))]
+impl<In> RelativeEq for AngularVelocity<In> {
+    fn default_max_relative() -> Self::Epsilon {
+        f64::default_max_relative()
+    }
+
+    fn relative_eq(
+        &self,
+        other: &Self,
+        epsilon: Self::Epsilon,
+        max_relative: Self::Epsilon,
+    ) -> bool {
+        self.inner.relative_eq(&other.inner, epsilon, max_relative)
     }
 }
 
@@ -191,6 +272,10 @@ mod tests {
         let b = AngularVelocity::<Ecef>::from_radians_per_second([0.5, 0.0, -1.0]);
         assert_eq!((a + b).to_radians_per_second(), [1.5, 2.0, 2.0]);
         assert_eq!((-a).to_radians_per_second(), [-1.0, -2.0, -3.0]);
-        assert_eq!(a.scale(2.0).to_radians_per_second(), [2.0, 4.0, 6.0]);
+        assert_eq!((a * 2.0).to_radians_per_second(), [2.0, 4.0, 6.0]);
+        assert_eq!((a / 2.0).to_radians_per_second(), [0.5, 1.0, 1.5]);
+        let mut b = a;
+        b += a;
+        assert_eq!(b.to_radians_per_second(), [2.0, 4.0, 6.0]);
     }
 }

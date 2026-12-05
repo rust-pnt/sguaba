@@ -461,7 +461,7 @@ impl<In> Coordinate<In> {
     #[doc(alias = "defines_pose_of")]
     #[must_use]
     pub fn map_as_zero_in<To>(self) -> RigidBodyTransform<In, To> {
-        { engineering::Pose::new(self, engineering::Orientation::aligned()).map_as_zero_in() }
+        engineering::Pose::new(self, engineering::Orientation::aligned()).map_as_zero_in()
     }
 
     /// Casts the coordinate system type parameter of the coordinate to the equivalent coordinate
