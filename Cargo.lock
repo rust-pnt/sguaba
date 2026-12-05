@@ -921,8 +921,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "sguaba"
-version = "0.10.7"
+name = "sguaba-pnt"
+version = "0.11.0"
 dependencies = [
  "approx",
  "criterion",
