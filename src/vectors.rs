@@ -1160,22 +1160,6 @@ impl<In, Time: Integer> Div<f64> for Vector<In, Time> {
     }
 }
 
-impl<In, Time: Integer> Div<Length> for Vector<In, Time> {
-    type Output = Self;
-
-    fn div(self, rhs: Length) -> Self::Output {
-        self / rhs.get::<meter>()
-    }
-}
-
-impl<In, Time: Integer> Mul<Length> for Vector<In, Time> {
-    type Output = Self;
-
-    fn mul(self, rhs: Length) -> Self::Output {
-        self * rhs.get::<meter>()
-    }
-}
-
 impl<In, Time: Integer> PartialEq<Self> for Vector<In, Time> {
     fn eq(&self, other: &Self) -> bool {
         self.inner.eq(&other.inner)

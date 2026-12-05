@@ -810,27 +810,6 @@ impl<From, To> Rotation<From, To> {
         (q.w, q.i, q.j, q.k)
     }
 
-    /// Returns the [Euler angles] describing this rotation.
-    ///
-    /// The use of this method is discouraged as Eulers angles are both hard to work with and do
-    /// not have a single, canonical definition across domains (eg, [in aerospace]).
-    ///
-    /// The angles returned are, perhaps counter-intuitively but in alignment with
-    /// [`Rotation::from_tait_bryan_angles`], the rotations that must be performed to go
-    /// from `To` _into_ `From`.
-    ///
-    /// [Euler angles]: https://en.wikipedia.org/wiki/Euler_angles
-    /// [in aerospace]: https://en.wikipedia.org/wiki/Aircraft_principal_axes
-    #[must_use]
-    pub fn euler_angles(&self) -> (Angle, Angle, Angle) {
-        let (roll, pitch, yaw) = self.inner.euler_angles();
-        (
-            Angle::new::<radian>(yaw),
-            Angle::new::<radian>(pitch),
-            Angle::new::<radian>(roll),
-        )
-    }
-
     /// Provides a type-safe builder for constructing a rotation from Tait-Bryan angles.
     ///
     /// This builder enforces the correct intrinsic order (yaw → pitch → roll) at compile time
@@ -1976,7 +1955,8 @@ mod tests {
         );
         assert_relative_eq!(frd_a_again, frd_a);
 
-        let (yaw_converted, pitch_converted, roll_converted) = frd_orientation.euler_angles();
+        let (yaw_converted, pitch_converted, roll_converted) =
+            frd_orientation.to_tait_bryan_angles();
         let frd_orientation_converted = {
             Rotation::<SensorFrd, EmitterFrd>::tait_bryan_builder()
                 .yaw(yaw_converted)
