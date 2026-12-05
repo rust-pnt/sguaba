@@ -82,7 +82,7 @@ const GEODETIC_ITER_LIMIT: usize = 20;
 /// Note that across longer time scales, WGS84 drifts, which you can read more about in the
 /// crate-level docs on temporal drift.
 #[derive(Debug, Clone, Copy, PartialEq)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
+#[cfg_attr(feature = "serde", derive(Serialize))]
 pub struct Wgs84 {
     // NOTE(jon): note that uom does not guarantee how these angles are normalized -- they might
     // be [-180,180) or [0,360), or something else altogether. we do not normalize them ourselves
@@ -91,6 +91,34 @@ pub struct Wgs84 {
     pub(crate) latitude: Angle,
     pub(crate) longitude: Angle,
     altitude: Length,
+}
+
+// Validate the latitude on deserialize, as `Wgs84::build` does: a latitude outside [-90°, 90°]
+// would produce a nonsensical location and NaN in the geodetic formulas.
+#[cfg(feature = "serde")]
+impl<'de> Deserialize<'de> for Wgs84 {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        struct Fields {
+            latitude: Angle,
+            longitude: Angle,
+            altitude: Length,
+        }
+        let Fields {
+            latitude,
+            longitude,
+            altitude,
+        } = Fields::deserialize(deserializer)?;
+        Wgs84::build(Components {
+            latitude,
+            longitude,
+            altitude,
+        })
+        .ok_or_else(|| serde::de::Error::custom("latitude out of [-90°, 90°]"))
+    }
 }
 
 impl Wgs84 {

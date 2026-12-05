@@ -87,8 +87,8 @@ use crate::{engineering, systems::FrdLike};
 /// [rotation transform]: https://en.wikipedia.org/wiki/Rotation
 /// [unit quaternion]: https://en.wikipedia.org/wiki/Versor
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-// don't require From/To: Serialize/Deserialize since we skip it anyway
+#[cfg_attr(feature = "serde", derive(Serialize))]
+// don't require From/To: Serialize since we skip it anyway
 #[cfg_attr(feature = "serde", serde(bound = ""))]
 // no need for the "inner": indirection
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -115,6 +115,23 @@ pub struct Rotation<From, To> {
     pub(crate) from: PhantomData<From>,
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) to: PhantomData<To>,
+}
+
+// Renormalize on deserialize: a serialized quaternion that is not quite unit (hand-authored, or
+// drifted through a lossy format) would otherwise scale every vector it transforms.
+#[cfg(feature = "serde")]
+impl<'de, From, To> Deserialize<'de> for Rotation<From, To> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let inner = UnitQuaternion::deserialize(deserializer)?;
+        Ok(Self {
+            inner: UnitQuaternion::new_normalize(inner.into_inner()),
+            from: PhantomData,
+            to: PhantomData,
+        })
+    }
 }
 
 // manual impls of Clone and Copy to avoid requiring In: Copy + Clone
@@ -1066,8 +1083,8 @@ where
 ///
 /// [isometry]: https://en.wikipedia.org/wiki/Rigid_transformation
 #[derive(Debug)]
-#[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-// don't require From/To: Serialize/Deserialize since we skip it anyway
+#[cfg_attr(feature = "serde", derive(Serialize))]
+// don't require From/To: Serialize since we skip it anyway
 #[cfg_attr(feature = "serde", serde(bound = ""))]
 // no need for the "inner": indirection
 #[cfg_attr(feature = "serde", serde(transparent))]
@@ -1080,6 +1097,24 @@ pub struct RigidBodyTransform<From, To> {
     pub(crate) from: PhantomData<From>,
     #[cfg_attr(feature = "serde", serde(skip))]
     pub(crate) to: PhantomData<To>,
+}
+
+// Renormalize the rotation part on deserialize, for the same reason as `Rotation`: a drifted
+// quaternion in the isometry would scale every transformed point.
+#[cfg(feature = "serde")]
+impl<'de, From, To> Deserialize<'de> for RigidBodyTransform<From, To> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let mut inner = Isometry3::deserialize(deserializer)?;
+        inner.rotation = UnitQuaternion::new_normalize(inner.rotation.into_inner());
+        Ok(Self {
+            inner,
+            from: PhantomData,
+            to: PhantomData,
+        })
+    }
 }
 
 // manual impls of Clone and Copy to avoid requiring In: Copy + Clone
@@ -2348,7 +2383,7 @@ mod tests {
         let ser = serde_yaml::to_string(&pose).unwrap();
 
         let de = serde_yaml::from_str::<RigidBodyTransform<PlaneNed, PlaneFrd>>(&ser).unwrap();
-        assert_eq!(pose, de);
+        assert_relative_eq!(pose, de);
     }
 
     #[test]
@@ -2872,7 +2907,7 @@ mod tests {
 
         let ser = serde_yaml::to_string(&pose).unwrap();
         let de = serde_yaml::from_str::<RigidBodyTransform<PlaneEnu, PlaneFrd>>(&ser).unwrap();
-        assert_eq!(pose, de);
+        assert_relative_eq!(pose, de);
     }
 
     #[test]
