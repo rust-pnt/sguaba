@@ -324,27 +324,50 @@ impl<From, To> Rotation<From, To> {
     /// radians. The vector is the rotation that carries `To` into `From`, the
     /// same sense as [`Rotation::to_rotation_vector`], which inverts this.
     ///
-    /// The exponential map, so a vector of any magnitude is a valid rotation; a
-    /// zero vector is the identity.
+    /// The exponential map, so a vector of any finite magnitude is a valid
+    /// rotation; a zero vector is the identity.
     #[must_use]
     pub fn from_rotation_vector(axis_angle: [f64; 3]) -> Self {
+        // sin(θ/2)/θ multiplies v directly, with no v/θ division, so there is
+        // no small-angle cutoff. nalgebra's `from_scaled_axis` discards any
+        // rotation whose angle is below ~4e-16 as the identity; this does not.
+        let v = nalgebra::Vector3::new(axis_angle[0], axis_angle[1], axis_angle[2]);
+        let theta = v.norm();
+        let (w, scale) = if theta == 0.0 {
+            (1.0, 0.0)
+        } else {
+            let half = theta * 0.5;
+            (FloatMath::cos(half), FloatMath::sin(half) / theta)
+        };
+        let q = nalgebra::Quaternion::new(w, scale * v.x, scale * v.y, scale * v.z);
         Self {
-            inner: UnitQuaternion::from_scaled_axis(nalgebra::Vector3::new(
-                axis_angle[0],
-                axis_angle[1],
-                axis_angle[2],
-            )),
+            inner: UnitQuaternion::new_normalize(q),
             from: PhantomData,
             to: PhantomData,
         }
     }
 
     /// The rotation as a rotation vector: an axis scaled by its angle in
-    /// radians, in `(-π, π]`. The inverse of [`Rotation::from_rotation_vector`].
+    /// radians. The angle (the vector's magnitude) is in `[0, π]`. The inverse
+    /// of [`Rotation::from_rotation_vector`].
     #[must_use]
     pub fn to_rotation_vector(&self) -> [f64; 3] {
         let v = self.inner.scaled_axis();
         [v.x, v.y, v.z]
+    }
+
+    /// The same rotation with its quaternion renormalised to unit length.
+    ///
+    /// Composing many rotations lets rounding push the stored quaternion off
+    /// the unit sphere. A long integration loop, such as a strapdown attitude
+    /// update, should renormalise periodically.
+    #[must_use]
+    pub fn renormalized(&self) -> Self {
+        Self {
+            inner: UnitQuaternion::new_normalize(self.inner.into_inner()),
+            from: self.from,
+            to: self.to,
+        }
     }
 
     /// Constructs a rotation between two [`CoordinateSystem`]s using ([intrinsic]) yaw, pitch, and

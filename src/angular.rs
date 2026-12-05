@@ -124,6 +124,7 @@ mod tests {
     use uom::si::length::meter;
 
     crate::system!(struct TestNed using NED);
+    crate::system!(struct TestFrd using FRD);
 
     #[test]
     fn the_cross_product_reduces_the_time_dimension() {
@@ -145,10 +146,35 @@ mod tests {
     fn a_rotation_vector_round_trips() {
         use crate::math::Rotation;
         let v = [0.1, -0.2, 0.3];
-        let back = Rotation::<Ecef, Ecef>::from_rotation_vector(v).to_rotation_vector();
+        let back = Rotation::<TestNed, TestFrd>::from_rotation_vector(v).to_rotation_vector();
         for k in 0..3 {
             assert!((back[k] - v[k]).abs() < 1e-12, "{back:?}");
         }
+    }
+
+    #[test]
+    fn a_tiny_rotation_is_not_discarded() {
+        use crate::math::Rotation;
+        // nalgebra's from_scaled_axis collapses this to the identity; the
+        // exponential map here keeps it.
+        let v = [1e-18, 0.0, 0.0];
+        let back = Rotation::<TestNed, TestFrd>::from_rotation_vector(v).to_rotation_vector();
+        assert!((back[0] - 1e-18).abs() < 1e-30, "tiny angle lost: {back:?}");
+    }
+
+    #[test]
+    fn a_rotation_past_pi_wraps_to_the_short_arc() {
+        use crate::math::Rotation;
+        // A 1.5-turn rotation about x is the same as a half-turn the other way;
+        // the log returns the shortest equivalent, magnitude in [0, pi].
+        let three_half_pi = 3.0 * core::f64::consts::FRAC_PI_2;
+        let back = Rotation::<TestNed, TestFrd>::from_rotation_vector([three_half_pi, 0.0, 0.0])
+            .to_rotation_vector();
+        let angle = (back[0] * back[0] + back[1] * back[1] + back[2] * back[2]).sqrt();
+        assert!(
+            angle <= core::f64::consts::PI + 1e-12,
+            "angle {angle} exceeds pi"
+        );
     }
 
     #[test]
