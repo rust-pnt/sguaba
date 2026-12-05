@@ -16,7 +16,6 @@ use uom::ConstZero;
 use uom::si::angle::radian;
 use uom::si::f64::{Angle, Length};
 use uom::si::length::meter;
-use uom::si::ratio::ratio;
 
 #[cfg(doc)]
 use crate::{engineering::Pose, systems::BearingDefined};
@@ -639,20 +638,16 @@ impl<In> Coordinate<In> {
             return None;
         }
 
-        let polar_value = (Length::new::<meter>(self.point.z) / r).get::<ratio>();
-        let polar = Angle::new::<radian>(FloatMath::acos(polar_value));
-        let xy = Length::new::<meter>(FloatMath::sqrt(
-            FloatMath::powi(self.point.x, 2) + FloatMath::powi(self.point.y, 2),
-        ));
-        if xy == Length::ZERO {
+        let (x, y, z) = (self.point.x, self.point.y, self.point.z);
+        let xy = FloatMath::sqrt(FloatMath::powi(x, 2) + FloatMath::powi(y, 2));
+        // atan2, not acos: acos loses precision near 0 and pi, and overflows
+        // for coordinates whose squares do not fit a finite f64.
+        let polar = Angle::new::<radian>(FloatMath::atan2(xy, z));
+        if xy == 0.0 {
             // as promised by bearing_from_origin
             return Some((polar, Angle::ZERO));
         }
-        let azimuth_value = (Length::new::<meter>(self.point.x) / xy).get::<ratio>();
-        let azimuth = Angle::new::<radian>(FloatMath::copysign(
-            FloatMath::acos(azimuth_value),
-            self.point.y,
-        ));
+        let azimuth = Angle::new::<radian>(FloatMath::atan2(y, x));
 
         Some((polar, azimuth))
     }

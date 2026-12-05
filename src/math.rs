@@ -127,7 +127,9 @@ impl<From, To> Copy for Rotation<From, To> {}
 
 impl<From, To> PartialEq<Self> for Rotation<From, To> {
     fn eq(&self, other: &Self) -> bool {
-        self.inner.eq(&other.inner)
+        // A quaternion and its negation are the same rotation.
+        let (a, b) = (self.inner.into_inner(), other.inner.into_inner());
+        a == b || a == -b
     }
 }
 
@@ -631,8 +633,22 @@ impl<From, To> Rotation<From, To> {
     /// The value for `t` is not restricted to the range [0, 1].
     #[must_use]
     pub fn nlerp(&self, rhs: &Self, t: f64) -> Self {
+        // A quaternion and its negation are the same rotation. nalgebra's nlerp
+        // blends the raw coefficients, so blending `q` with `-q` collapses to a
+        // zero quaternion and normalises to the inverse rotation. Put `rhs` in
+        // the same hemisphere first, which also takes the shorter arc.
+        let dot = self
+            .inner
+            .into_inner()
+            .coords
+            .dot(&rhs.inner.into_inner().coords);
+        let rhs_inner = if dot < 0.0 {
+            UnitQuaternion::new_unchecked(-rhs.inner.into_inner())
+        } else {
+            rhs.inner
+        };
         Self {
-            inner: self.inner.nlerp(&rhs.inner, t),
+            inner: self.inner.nlerp(&rhs_inner, t),
             from: self.from,
             to: self.to,
         }
@@ -913,7 +929,9 @@ impl<From, To> AbsDiffEq<Self> for Rotation<From, To> {
     }
 
     fn abs_diff_eq(&self, other: &Self, epsilon: Self::Epsilon) -> bool {
-        self.inner.abs_diff_eq(&other.inner, epsilon)
+        // A quaternion and its negation are the same rotation.
+        let (a, b) = (self.inner.into_inner(), other.inner.into_inner());
+        a.abs_diff_eq(&b, epsilon) || a.abs_diff_eq(&(-b), epsilon)
     }
 }
 
@@ -929,7 +947,9 @@ impl<From, To> RelativeEq for Rotation<From, To> {
         epsilon: Self::Epsilon,
         max_relative: Self::Epsilon,
     ) -> bool {
-        self.inner.relative_eq(&other.inner, epsilon, max_relative)
+        // A quaternion and its negation are the same rotation.
+        let (a, b) = (self.inner.into_inner(), other.inner.into_inner());
+        a.relative_eq(&b, epsilon, max_relative) || a.relative_eq(&(-b), epsilon, max_relative)
     }
 }
 

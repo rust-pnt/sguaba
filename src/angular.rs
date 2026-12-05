@@ -71,8 +71,7 @@ impl<In> AngularVelocity<In> {
     where
         Time: Integer + Sub<P1>,
         <Time as Sub<P1>>::Output: Integer,
-        Vector<In, <Time as Sub<P1>>::Output>:
-            LengthBasedComponents<In, <Time as Sub<P1>>::Output>,
+        Vector<In, <Time as Sub<P1>>::Output>: LengthBasedComponents<In, <Time as Sub<P1>>::Output>,
     {
         Vector::from_nalgebra_vector(self.inner.cross(&rhs.inner))
     }
