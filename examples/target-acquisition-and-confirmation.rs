@@ -67,7 +67,7 @@ fn main() {
     );
 
     let transform_ecef_to_ground_enu =
-        unsafe { RigidBodyTransform::ecef_to_enu_at(&ground_control_wgs84) };
+        { RigidBodyTransform::ecef_to_enu_at(&ground_control_wgs84) };
 
     let plane_ecef =
         transform_ecef_to_ground_enu.inverse_transform(ground_control_plane_observation);
@@ -78,7 +78,7 @@ fn main() {
     );
 
     let transform_ecef_to_plane_ned =
-        unsafe { RigidBodyTransform::ecef_to_ned_at(&plane_ecef.to_wgs84()) };
+        { RigidBodyTransform::ecef_to_ned_at(&plane_ecef.to_wgs84()) };
 
     let plane_orientation = Orientation::<PlaneNed>::tait_bryan_builder()
         .yaw(plane_bearing.azimuth())
@@ -86,8 +86,7 @@ fn main() {
         .roll(Angle::new::<degree>(0.))
         .build();
 
-    let transform_plane_ned_to_plane_frd =
-        unsafe { plane_orientation.map_as_zero_in::<PlaneFrd>() };
+    let transform_plane_ned_to_plane_frd = { plane_orientation.map_as_zero_in::<PlaneFrd>() };
 
     let transform_ecef_to_plane_frd =
         transform_ecef_to_plane_ned.and_then(transform_plane_ned_to_plane_frd);
